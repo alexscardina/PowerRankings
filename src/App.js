@@ -894,7 +894,7 @@ export default function App() {
     <div className="app">
       <header className="app__header">
         <div className="app__title-block">
-          <h1>Lakewood Legends Power Rankings</h1>
+          <h1>Lakewood Legends League Hub</h1>
           {yearList.length > 0 && (
             <div className="season-stamp" role="group" aria-label="Season">
               {yearList.map((entry) => (
@@ -912,6 +912,41 @@ export default function App() {
                   {entry.label || seasonStamp(entry.year)}
                 </button>
               ))}
+            </div>
+          )}
+          {showPlayoffTracker && (
+            <div className="hub-tabs" role="tablist" aria-label="2026 sections">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!viewingPlayoffs}
+                className={[
+                  'hub-tabs__btn',
+                  !viewingPlayoffs ? 'is-active' : ''
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={() => {
+                  setViewMode(VIEW_RANKINGS);
+                  setShowTypePicker(false);
+                }}
+              >
+                Power Rankings
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewingPlayoffs}
+                className={[
+                  'hub-tabs__btn',
+                  viewingPlayoffs ? 'is-active' : ''
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                onClick={handleSelectPlayoffs}
+              >
+                Playoff Tracker
+              </button>
             </div>
           )}
         </div>
@@ -994,7 +1029,7 @@ export default function App() {
         </div>
       )}
 
-      {!loading && !error && (
+      {!loading && !error && !viewingPlayoffs && (
         <nav className="week-nav" aria-label="Power ranking editions">
           {visibleEditions.map((edition) => {
             const isDraft = isAdmin && edition.published === false;
@@ -1004,9 +1039,7 @@ export default function App() {
                 type="button"
                 className={[
                   'week-nav__btn',
-                  !viewingPlayoffs && edition.id === selectedEditionId
-                    ? 'is-active'
-                    : '',
+                  edition.id === selectedEditionId ? 'is-active' : '',
                   isDraft ? 'is-draft' : ''
                 ]
                   .filter(Boolean)
@@ -1018,21 +1051,6 @@ export default function App() {
               </button>
             );
           })}
-          {showPlayoffTracker && (
-            <button
-              type="button"
-              className={[
-                'week-nav__btn',
-                'week-nav__btn--playoffs',
-                viewingPlayoffs ? 'is-active' : ''
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={handleSelectPlayoffs}
-            >
-              Playoff Tracker
-            </button>
-          )}
         </nav>
       )}
 

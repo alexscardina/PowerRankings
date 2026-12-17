@@ -82,6 +82,40 @@ body {
   color: var(--ink);
 }
 
+.hub-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  width: fit-content;
+}
+
+.hub-tabs__btn {
+  border: 1px solid rgba(242, 246, 243, 0.35);
+  background: transparent;
+  color: var(--muted-on-dark);
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.95rem;
+  font: inherit;
+  font-size: 0.98rem;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.hub-tabs__btn:hover {
+  color: var(--text);
+  border-color: rgba(242, 246, 243, 0.7);
+  background: rgba(242, 246, 243, 0.1);
+}
+
+.hub-tabs__btn.is-active {
+  background: var(--text);
+  color: var(--ink);
+  border-color: var(--text);
+}
+
 .edition-type-picker {
   margin: 0 0 1.25rem;
   padding: 0.9rem 1rem;
@@ -774,10 +808,6 @@ body {
   resize: vertical;
   background: #fff;
   color: var(--ink);
-}
-
-.week-nav__btn--playoffs {
-  border-style: dashed;
 }
 
 .playoff-tracker {
