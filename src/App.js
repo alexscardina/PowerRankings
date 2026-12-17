@@ -6,6 +6,10 @@ import buildTeamCardStats, {
   buildMidseasonCardStats
 } from './buildTeamCardStats';
 import PowerRankingsList from './PowerRankingsList';
+import PlayoffTracker from './PlayoffTracker';
+import buildPlayoffBattleRoyale, {
+  PLAYOFF_WEEKS
+} from './buildPlayoffBattleRoyale';
 import {
   CREATE_TYPE_OPTIONS,
   EDITION_TYPES,
@@ -21,6 +25,8 @@ import {
 import './App.css';
 
 const ADMIN_TOKEN_KEY = 'adminToken';
+const VIEW_RANKINGS = 'rankings';
+const VIEW_PLAYOFFS = 'playoffs';
 
 function hasAdminGate() {
   return new URLSearchParams(window.location.search).has('admin');
@@ -118,6 +124,10 @@ export default function App() {
   const [editions, setEditions] = useState([]);
   const [activeEditionId, setActiveEditionId] = useState(null);
   const [selectedEditionId, setSelectedEditionId] = useState(null);
+  const [viewMode, setViewMode] = useState(VIEW_RANKINGS);
+  const [playoffRefreshError, setPlayoffRefreshError] = useState(null);
+  const [playoffRefreshing, setPlayoffRefreshing] = useState(false);
+  const [playoffUpdatedAt, setPlayoffUpdatedAt] = useState(null);
   const [showTypePicker, setShowTypePicker] = useState(false);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -139,6 +149,7 @@ export default function App() {
   const savesInFlightRef = useRef(0);
   const liveRef = useRef(true);
   const activeEditionIdRef = useRef(null);
+  const viewModeRef = useRef(VIEW_RANKINGS);
 
   const hasUnsavedEdits = useCallback(
     () =>
@@ -280,8 +291,21 @@ export default function App() {
   }, [live]);
 
   useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
+
+  useEffect(() => {
     activeEditionIdRef.current = activeEditionId;
   }, [activeEditionId]);
+
+  const showPlayoffTracker = live && Number(selectedYear) === 2026;
+  const viewingPlayoffs =
+    showPlayoffTracker && viewMode === VIEW_PLAYOFFS;
+
+  const playoffStandings = useMemo(() => {
+    if (!viewingPlayoffs || !leagueData || !espnTeams.length) return null;
+    return buildPlayoffBattleRoyale(leagueData, espnTeams, teamNames);
+  }, [viewingPlayoffs, leagueData, espnTeams, teamNames]);
 
   useEffect(() => {
     let cancelled = false;
@@ -317,7 +341,11 @@ export default function App() {
         nextEditions.find((e) => e.id === (selectedEditionRef.current || activeId)) ||
         nextEditions.find((e) => e.id === activeId) ||
         editionsRef.current.find((e) => e.id === selectedEditionRef.current);
-      const scoringPeriodId = scoringPeriodForEdition(edition);
+      const playoffScoringPeriod = PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
+      const scoringPeriodId =
+        viewModeRef.current === VIEW_PLAYOFFS
+          ? playoffScoringPeriod
+          : scoringPeriodForEdition(edition);
       const leagueUrl =
         scoringPeriodId != null
           ? `/api/league?scoringPeriodId=${scoringPeriodId}`
@@ -344,6 +372,10 @@ export default function App() {
       setLeagueData(data);
       setEspnTeams(matchTeamOwner(data.teams || [], members));
       setRosterEditionId(edition?.id || activeId);
+      if (viewModeRef.current === VIEW_PLAYOFFS) {
+        setPlayoffUpdatedAt(new Date());
+        setPlayoffRefreshError(null);
+      }
     }
 
     async function load({ includeRankings = true } = {}) {
@@ -404,6 +436,7 @@ export default function App() {
   }, [
     selectedYear,
     selectedEditionId,
+    viewMode,
     showAdminGate,
     isAdmin,
     applyRemoteEditions
@@ -532,8 +565,51 @@ export default function App() {
   }
 
   function handleSelectEdition(editionId) {
+    setViewMode(VIEW_RANKINGS);
     setSelectedEditionId(editionId);
     setShowTypePicker(false);
+  }
+
+  function handleSelectPlayoffs() {
+    setViewMode(VIEW_PLAYOFFS);
+    setShowTypePicker(false);
+    setPlayoffRefreshError(null);
+  }
+
+  async function handleRefreshPlayoffs() {
+    if (!live) return;
+    setPlayoffRefreshing(true);
+    setPlayoffRefreshError(null);
+    try {
+      const scoringPeriodId = PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
+      const leagueRes = await fetch(
+        `/api/league?scoringPeriodId=${scoringPeriodId}`
+      );
+      if (!leagueRes.ok) {
+        let message = 'Failed to refresh playoff scores';
+        try {
+          const body = await leagueRes.json();
+          if (body?.error) message = body.error;
+          if (body?.details) message = `${message}: ${body.details}`;
+        } catch {
+          // ignore
+        }
+        throw new Error(message);
+      }
+      const data = await leagueRes.json();
+      const members = (data.members || []).map((member) => ({
+        id: member.id,
+        firstName: member.firstName,
+        lastName: member.lastName
+      }));
+      setLeagueData(data);
+      setEspnTeams(matchTeamOwner(data.teams || [], members));
+      setPlayoffUpdatedAt(new Date());
+    } catch (err) {
+      setPlayoffRefreshError(err.message);
+    } finally {
+      setPlayoffRefreshing(false);
+    }
   }
 
   function queueEditionSave(timerRef, run) {
@@ -806,6 +882,7 @@ export default function App() {
     setLoading(true);
     setShowTypePicker(false);
     setSelectedEditionId(null);
+    setViewMode(VIEW_RANKINGS);
     setSelectedYear(year);
     selectedYearRef.current = year;
     setLive(false);
@@ -927,7 +1004,9 @@ export default function App() {
                 type="button"
                 className={[
                   'week-nav__btn',
-                  edition.id === selectedEditionId ? 'is-active' : '',
+                  !viewingPlayoffs && edition.id === selectedEditionId
+                    ? 'is-active'
+                    : '',
                   isDraft ? 'is-draft' : ''
                 ]
                   .filter(Boolean)
@@ -939,12 +1018,36 @@ export default function App() {
               </button>
             );
           })}
+          {showPlayoffTracker && (
+            <button
+              type="button"
+              className={[
+                'week-nav__btn',
+                'week-nav__btn--playoffs',
+                viewingPlayoffs ? 'is-active' : ''
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={handleSelectPlayoffs}
+            >
+              Playoff Tracker
+            </button>
+          )}
         </nav>
       )}
 
       {loading && <p>Loading…</p>}
       {error && <p>Error: {error}</p>}
-      {!loading && !error && isAdmin && selectedEdition && (
+      {!loading && !error && viewingPlayoffs && (
+        <PlayoffTracker
+          standings={playoffStandings}
+          loading={playoffRefreshing}
+          error={playoffRefreshError}
+          onRefresh={handleRefreshPlayoffs}
+          lastUpdated={playoffUpdatedAt}
+        />
+      )}
+      {!loading && !error && !viewingPlayoffs && isAdmin && selectedEdition && (
         <>
           <label className="week-intro-edit">
             <span className="week-intro-edit__label">Title</span>
@@ -967,7 +1070,7 @@ export default function App() {
           )}
         </>
       )}
-      {!loading && !error && isAdmin && (
+      {!loading && !error && !viewingPlayoffs && isAdmin && (
         <label className="week-intro-edit">
           <span className="week-intro-edit__label">Edition intro</span>
           <textarea
@@ -982,10 +1085,14 @@ export default function App() {
           />
         </label>
       )}
-      {!loading && !error && !isAdmin && selectedEdition?.intro && (
+      {!loading &&
+        !error &&
+        !viewingPlayoffs &&
+        !isAdmin &&
+        selectedEdition?.intro && (
         <p className="week-intro">{selectedEdition.intro}</p>
       )}
-      {!loading && !error && selectedEdition && (
+      {!loading && !error && !viewingPlayoffs && selectedEdition && (
         <PowerRankingsList
           key={`${selectedYear}:${selectedEdition.id}`}
           seasonKey={String(selectedYear || '')}

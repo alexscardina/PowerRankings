@@ -776,6 +776,159 @@ body {
   color: var(--ink);
 }
 
+.week-nav__btn--playoffs {
+  border-style: dashed;
+}
+
+.playoff-tracker {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.playoff-tracker__intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.playoff-tracker__title {
+  margin: 0 0 0.45rem;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+
+.playoff-tracker__intro p {
+  margin: 0;
+  max-width: 40rem;
+  color: var(--muted-on-dark);
+  line-height: 1.5;
+}
+
+.playoff-tracker__updated {
+  margin-top: 0.45rem !important;
+  font-size: 0.9rem;
+}
+
+.playoff-tracker__refresh {
+  border: 1px solid var(--text);
+  background: var(--text);
+  color: var(--ink);
+  border-radius: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+.playoff-tracker__refresh:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.playoff-tracker__error {
+  margin: 0;
+  color: #ffb4b4;
+}
+
+.playoff-tracker__bracket {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.playoff-tracker__bracket-header h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+}
+
+.playoff-tracker__bracket-header p {
+  margin: 0;
+  color: var(--muted-on-dark);
+  font-size: 0.95rem;
+}
+
+.playoff-tracker__sort-hint {
+  margin-top: 0.2rem !important;
+  font-size: 0.85rem !important;
+  opacity: 0.85;
+}
+
+.playoff-tracker__table-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(242, 246, 243, 0.28);
+  border-radius: 0.65rem;
+  background: rgba(255, 253, 248, 0.96);
+}
+
+.playoff-tracker__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.playoff-tracker__table th,
+.playoff-tracker__table td {
+  padding: 0.7rem 0.85rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.playoff-tracker__table th {
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: rgba(15, 46, 34, 0.04);
+}
+
+.playoff-tracker__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.playoff-tracker__table tbody tr.is-gold {
+  background: linear-gradient(
+    90deg,
+    rgba(212, 175, 55, 0.38),
+    rgba(255, 236, 170, 0.55)
+  );
+}
+
+.playoff-tracker__table tbody tr.is-silver {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.34),
+    rgba(226, 232, 240, 0.62)
+  );
+}
+
+.playoff-tracker__table tbody tr.is-bottom {
+  background: rgba(180, 35, 24, 0.1);
+}
+
+.playoff-tracker__team-name {
+  display: block;
+  font-weight: 650;
+}
+
+.playoff-tracker__owner {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.playoff-tracker__pts,
+.playoff-tracker__total {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.playoff-tracker__total {
+  font-weight: 700;
+}
+
 @media (max-width: 640px) {
   .team-rank-card__middle {
     grid-template-columns: 1fr;
