@@ -412,6 +412,7 @@ export function buildMidseasonCardStats(leagueData, teams, weekOverride) {
       medianRecord: formatRecord(medianRecord),
       medianWins: String(medianRecord.wins),
       pointsScored: formatPointsScored(place, total, weeksPlayed, teams.length),
+      pointsTotal: total,
       scoringPlace: place,
       record: combined,
       recordLabel: formatRecord(combined)

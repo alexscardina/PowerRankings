@@ -350,6 +350,12 @@ body {
   box-shadow: 0 14px 32px rgba(20, 32, 26, 0.14);
 }
 
+.team-rank-card.is-double-last,
+.team-rank-card.is-double-last:hover {
+  border: 3px solid #b42318;
+  box-shadow: 0 0 0 2px rgba(180, 35, 24, 0.25);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .week-nav__btn,
   .team-rank-card {

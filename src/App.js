@@ -6,6 +6,7 @@ import buildTeamCardStats, {
   buildMidseasonCardStats
 } from './buildTeamCardStats';
 import PowerRankingsList from './PowerRankingsList';
+import buildRetrospectiveSeed from './buildRetrospectiveSeed';
 import PlayoffTracker from './PlayoffTracker';
 import buildPlayoffBattleRoyale, {
   PLAYOFF_WEEKS
@@ -806,7 +807,7 @@ export default function App() {
     setShowTypePicker(false);
     try {
       const active = editionsRef.current.find((e) => e.id === activeEditionId);
-      const data = await saveRankings({
+      const payload = {
         create: true,
         type,
         teamIds: active?.teamIds?.length
@@ -815,7 +816,23 @@ export default function App() {
         names: live ? snapshotTeamNames() : active?.names || {},
         owners: active?.owners || {},
         blurbs: {}
-      });
+      };
+      if (
+        type === EDITION_TYPES.retrospective &&
+        live &&
+        leagueData &&
+        espnTeams.length
+      ) {
+        const seeded = buildRetrospectiveSeed({
+          leagueData,
+          teams: espnTeams,
+          editions: editionsRef.current,
+          teamNames: snapshotTeamNames()
+        });
+        payload.teamIds = seeded.teamIds;
+        payload.meta = seeded.meta;
+      }
+      const data = await saveRankings(payload);
       const created = [...(data.editions || [])].sort(
         (a, b) => b.order - a.order
       )[0];

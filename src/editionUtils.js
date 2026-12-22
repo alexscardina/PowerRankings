@@ -90,6 +90,9 @@ export function scoringPeriodForEdition(edition) {
   if (edition.type === EDITION_TYPES.playoff && edition.week) {
     return edition.week;
   }
+  if (edition.type === EDITION_TYPES.retrospective) {
+    return 14;
+  }
   return null;
 }
 

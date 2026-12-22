@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { EDITION_TYPES } from './editionUtils';
 import useDraftField from './useDraftField';
+import { isDoubleLastRetrospective } from './buildRetrospectiveSeed';
 
 function RankChange({ rankChange }) {
   if (rankChange == null) {
@@ -509,6 +510,7 @@ function RetrospectiveMiddle({
 }) {
   const record = stats?.recordLabel || meta?.record;
   const medianWins = stats?.medianWins || meta?.medianWins;
+  const pointsScored = stats?.pointsScored || meta?.pointsScored;
 
   function patchMeta(patch) {
     onMetaChange?.(patch);
@@ -520,6 +522,7 @@ function RetrospectiveMiddle({
         <span className="team-rank-card__week-badge">Season Retrospective</span>
         <MetaLine label="Record:" value={record} />
         <MetaLine label="Median wins:" value={medianWins} />
+        <ResultLine label="Points:" value={pointsScored} />
         {isAdmin ? (
           <>
             <MetaDraftInput
@@ -880,11 +883,15 @@ export default function TeamRankCard({
       ? true
       : Boolean(recordLabel || teamMeta?.record);
 
+  const doubleLast =
+    editionType === EDITION_TYPES.retrospective &&
+    isDoubleLastRetrospective(teamMeta);
+
   return (
     <article
       ref={setNodeRef}
       style={style}
-      className="team-rank-card"
+      className={`team-rank-card${doubleLast ? ' is-double-last' : ''}`}
       {...attributes}
     >
       <div className={`team-rank-card__top${isAdmin ? ' is-admin' : ''}`}>
