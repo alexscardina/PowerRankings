@@ -11,6 +11,10 @@ import buildPlayoffBattleRoyale, {
   PLAYOFF_WEEKS
 } from './buildPlayoffBattleRoyale';
 import {
+  buildHistoricalPlayoffs,
+  hasHistoricalPlayoffs
+} from './historicalPlayoffs';
+import {
   CREATE_TYPE_OPTIONS,
   EDITION_TYPES,
   previousEditionId,
@@ -298,14 +302,33 @@ export default function App() {
     activeEditionIdRef.current = activeEditionId;
   }, [activeEditionId]);
 
-  const showPlayoffTracker = live && Number(selectedYear) === 2026;
+  const playoffYearAvailable =
+    (live && Number(selectedYear) === 2026) || hasHistoricalPlayoffs(selectedYear);
+  const currentNflWeek = Number(
+    leagueData?.status?.currentMatchupPeriod || leagueData?.scoringPeriodId
+  );
+  const seasonPastWeek14 =
+    hasHistoricalPlayoffs(selectedYear) ||
+    (Number.isFinite(currentNflWeek) && currentNflWeek > 14);
+  const showPlayoffTracker =
+    playoffYearAvailable && (isAdmin || seasonPastWeek14);
   const viewingPlayoffs =
     showPlayoffTracker && viewMode === VIEW_PLAYOFFS;
 
+  useEffect(() => {
+    if (!showPlayoffTracker && viewMode === VIEW_PLAYOFFS) {
+      setViewMode(VIEW_RANKINGS);
+    }
+  }, [showPlayoffTracker, viewMode]);
+
   const playoffStandings = useMemo(() => {
-    if (!viewingPlayoffs || !leagueData || !espnTeams.length) return null;
+    if (!viewingPlayoffs) return null;
+    if (hasHistoricalPlayoffs(selectedYear)) {
+      return buildHistoricalPlayoffs(selectedYear);
+    }
+    if (!leagueData || !espnTeams.length) return null;
     return buildPlayoffBattleRoyale(leagueData, espnTeams, teamNames);
-  }, [viewingPlayoffs, leagueData, espnTeams, teamNames]);
+  }, [viewingPlayoffs, selectedYear, leagueData, espnTeams, teamNames]);
 
   useEffect(() => {
     let cancelled = false;
@@ -915,7 +938,11 @@ export default function App() {
             </div>
           )}
           {showPlayoffTracker && (
-            <div className="hub-tabs" role="tablist" aria-label="2026 sections">
+            <div
+              className="hub-tabs"
+              role="tablist"
+              aria-label={`${selectedYear} sections`}
+            >
               <button
                 type="button"
                 role="tab"
@@ -1063,6 +1090,8 @@ export default function App() {
           error={playoffRefreshError}
           onRefresh={handleRefreshPlayoffs}
           lastUpdated={playoffUpdatedAt}
+          live={live && Number(selectedYear) === 2026}
+          year={selectedYear}
         />
       )}
       {!loading && !error && !viewingPlayoffs && isAdmin && selectedEdition && (

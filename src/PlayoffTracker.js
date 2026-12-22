@@ -94,32 +94,38 @@ export default function PlayoffTracker({
   loading,
   error,
   onRefresh,
-  lastUpdated
+  lastUpdated,
+  live = true,
+  year = null
 }) {
   return (
     <div className="playoff-tracker">
       <div className="playoff-tracker__intro">
         <div>
-          <h2 className="playoff-tracker__title">Playoff Battle Royale</h2>
+          <h2 className="playoff-tracker__title">
+            {year ? `${year} ` : ''}Playoff Battle Royale
+          </h2>
           <p>
             Combined fantasy points from weeks 15–17. Championship race is the
             six playoff teams (highest total wins). Losers bracket is everyone
             else (lowest total eats wings).
           </p>
-          {lastUpdated ? (
+          {live && lastUpdated ? (
             <p className="playoff-tracker__updated">
               Updated {lastUpdated.toLocaleTimeString()}
             </p>
           ) : null}
         </div>
-        <button
-          type="button"
-          className="playoff-tracker__refresh"
-          onClick={onRefresh}
-          disabled={loading}
-        >
-          {loading ? 'Refreshing…' : 'Refresh scores'}
-        </button>
+        {live && onRefresh ? (
+          <button
+            type="button"
+            className="playoff-tracker__refresh"
+            onClick={onRefresh}
+            disabled={loading}
+          >
+            {loading ? 'Refreshing…' : 'Refresh scores'}
+          </button>
+        ) : null}
       </div>
 
       {error ? <p className="playoff-tracker__error">{error}</p> : null}
