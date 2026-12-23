@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 
 const { getLeagueData } = require("./server/getLeagueData");
+const { trimLeagueData } = require("./server/trimLeagueData");
 const {
   readRankings,
   writeRankings,
@@ -26,12 +27,13 @@ router.get("/league", async (req, res) => {
       ? Number(req.query.scoringPeriodId)
       : undefined;
 
+    const period = Number.isFinite(scoringPeriodId) ? scoringPeriodId : undefined;
     const data = await getLeagueData(
       LIVE_SEASON,
       ["mTeam", "mRoster", "mMatchupScore", "mSettings"],
-      Number.isFinite(scoringPeriodId) ? scoringPeriodId : undefined
+      period
     );
-    res.json(data);
+    res.json(trimLeagueData(data, period));
   } catch (error) {
     const details = error.response?.data || error.message;
     console.error(details);
