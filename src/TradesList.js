@@ -15,7 +15,7 @@ function TradeSide({ side, team, teamNames }) {
       {side.received.length ? (
         <ul className="trade-card__players">
           {side.received.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className={item.faab ? 'is-faab' : undefined}>
               <span>{item.name}</span>
               {item.position ? (
                 <span className="trade-card__pos">{item.position}</span>
@@ -58,7 +58,7 @@ export default function TradesList({ year, teams, teamNames }) {
   return (
     <div className="trades">
       <div>
-        <h2 className="trades__title">{year} Trades</h2>
+        <h2 className="trades__title">{year} Trade Center</h2>
         {trades && trades.length > 0 ? (
           <p className="trades__summary">
             {trades.length} accepted {trades.length === 1 ? 'trade' : 'trades'} this

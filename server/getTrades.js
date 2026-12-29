@@ -112,7 +112,9 @@ function buildTrades(transactions, topics) {
     groups.get(key).push(tx);
   }
 
-  const upheld = [];
+  // A trade completes either when the commissioner upholds it or when ESPN
+  // processes it automatically after the review period.
+  const completed = [];
   for (const [key, group] of groups) {
     const uphold = group.find(
       (tx) =>
@@ -120,16 +122,19 @@ function buildTrades(transactions, topics) {
         tx.isLeagueManager &&
         tx.status === "EXECUTED"
     );
-    if (!uphold) continue;
-    if (group.some((tx) => tx.type === "TRADE_VETO" && tx.status === "EXECUTED")) {
-      continue;
-    }
     const accepts = group.filter((tx) => tx.type === "TRADE_ACCEPT");
     const processed = accepts.find(
       (tx) => tx.executionType === "PROCESS" && tx.status === "EXECUTED"
     );
-    if (!processed && accepts.some((tx) => tx.status === "CANCELED")) continue;
-    upheld.push({ key, group, uphold, processed });
+    const completion = processed || uphold;
+    if (!completion) continue;
+    if (!processed) {
+      if (group.some((tx) => tx.type === "TRADE_VETO" && tx.status === "EXECUTED")) {
+        continue;
+      }
+      if (accepts.some((tx) => tx.status === "CANCELED")) continue;
+    }
+    completed.push({ key, group, completion, processed });
   }
 
   // ESPN usually omits the items on transaction records, so the activity
@@ -138,7 +143,7 @@ function buildTrades(transactions, topics) {
     topics.filter((t) => !t.isDeleted).map((t) => [t.id, t])
   );
   const matched = new Map();
-  for (const trade of upheld) {
+  for (const trade of completed) {
     const ids = new Set([trade.key, ...trade.group.map((tx) => tx.id)]);
     const topic = [...available.values()].find((t) => ids.has(t.targetId));
     if (topic) {
@@ -148,16 +153,16 @@ function buildTrades(transactions, topics) {
   }
 
   const pairs = [];
-  for (const trade of upheld) {
+  for (const trade of completed) {
     if (matched.has(trade.key)) continue;
-    const at = trade.processed?.processDate || trade.uphold.proposedDate;
+    const at = trade.completion.proposedDate;
     for (const topic of available.values()) {
       const other = byId.get(topic.targetId);
       if (other && (other.relatedTransactionId || other.id) !== trade.key) continue;
       const gap = Math.abs(topic.date - at);
       if (gap > MATCH_WINDOW_MS) continue;
       const involvesTeam = (topic.messages || []).some(
-        (m) => m.from === trade.uphold.teamId || m.to === trade.uphold.teamId
+        (m) => m.from === trade.completion.teamId || m.to === trade.completion.teamId
       );
       if (involvesTeam) pairs.push({ trade, topic, gap });
     }
@@ -169,8 +174,8 @@ function buildTrades(transactions, topics) {
     available.delete(topic.id);
   }
 
-  return upheld
-    .map(({ key, uphold, processed }) => {
+  return completed
+    .map(({ key, completion, processed }) => {
       const topic = matched.get(key);
       let moves = topic ? movesFromTopic(topic) : [];
       if (!moves.length) {
@@ -186,13 +191,13 @@ function buildTrades(transactions, topics) {
       });
 
       const teamIds = [];
-      for (const id of [uphold.teamId, ...moves.flatMap((m) => [m.from, m.to])]) {
+      for (const id of [completion.teamId, ...moves.flatMap((m) => [m.from, m.to])]) {
         if (id > 0 && !teamIds.includes(id)) teamIds.push(id);
       }
       return {
         id: key,
-        week: (processed || uphold).scoringPeriodId,
-        date: topic?.date || processed?.processDate || uphold.proposedDate,
+        week: completion.scoringPeriodId,
+        date: topic?.date || processed?.processDate || completion.proposedDate,
         status: "Accepted",
         sides: teamIds.map((teamId) => ({
           teamId,
@@ -227,7 +232,12 @@ async function loadTrades(season) {
       teamId: side.teamId,
       received: side.received.map((move) => {
         if (move.budget) {
-          return { id: `budget-${move.from}`, name: `$${move.budget} FAAB`, position: "" };
+          return {
+            id: `budget-${move.from}`,
+            name: `+$${move.budget} FAAB`,
+            position: "",
+            faab: true
+          };
         }
         const player = players.get(move.playerId);
         return {

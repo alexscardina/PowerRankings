@@ -1021,7 +1021,7 @@ export default function App() {
                     setShowTypePicker(false);
                   }}
                 >
-                  Trades
+                  Trade Center
                 </button>
               )}
             </div>

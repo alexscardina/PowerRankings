@@ -1082,6 +1082,11 @@ body {
   gap: 0.2rem 0.5rem;
 }
 
+.trade-card__players li.is-faab {
+  color: #15803d;
+  font-weight: 700;
+}
+
 .trade-card__pos {
   color: var(--muted);
   font-size: 0.8rem;
