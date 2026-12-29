@@ -40,7 +40,7 @@ export default function TradesList({ year, teams, teamNames }) {
     setError(null);
     (async () => {
       try {
-        const res = await fetch('/api/trades');
+        const res = await fetch(`/api/trades?year=${year}`);
         if (!res.ok) throw new Error('Failed to load trades');
         const data = await res.json();
         if (!cancelled) setTrades(data.trades || []);

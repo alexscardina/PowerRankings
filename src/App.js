@@ -128,6 +128,9 @@ export default function App() {
   const [yearList, setYearList] = useState([]);
   const [selectedYear, setSelectedYear] = useState(null);
   const [live, setLive] = useState(true);
+  const [archived, setArchived] = useState(false);
+  const [currentYear, setCurrentYear] = useState(null);
+  const hasLeagueData = live || archived;
   const [editions, setEditions] = useState([]);
   const [activeEditionId, setActiveEditionId] = useState(null);
   const [selectedEditionId, setSelectedEditionId] = useState(null);
@@ -155,6 +158,7 @@ export default function App() {
   const editionsYearRef = useRef(null);
   const savesInFlightRef = useRef(0);
   const liveRef = useRef(true);
+  const archivedRef = useRef(false);
   const activeEditionIdRef = useRef(null);
   const viewModeRef = useRef(VIEW_RANKINGS);
 
@@ -212,8 +216,8 @@ export default function App() {
     (isUnpublished || selectedEdition.type === EDITION_TYPES.week);
 
   const teams = useMemo(
-    () => teamsFromEdition(selectedEdition, live ? espnTeams : null),
-    [selectedEdition, live, espnTeams]
+    () => teamsFromEdition(selectedEdition, hasLeagueData ? espnTeams : null),
+    [selectedEdition, hasLeagueData, espnTeams]
   );
 
   const prevId = previousEditionId(
@@ -244,7 +248,7 @@ export default function App() {
 
   const cardStats = useMemo(() => {
     if (
-      !live ||
+      !hasLeagueData ||
       !leagueData ||
       !espnTeams.length ||
       rosterEditionId !== selectedEditionId
@@ -252,7 +256,7 @@ export default function App() {
       return null;
     }
     const week = scoringPeriodForEdition(selectedEdition);
-    if (usesEspnMatchup(selectedEdition, live)) {
+    if (usesEspnMatchup(selectedEdition, hasLeagueData)) {
       const weeks = resultWeeksForEdition(selectedEdition);
       return buildTeamCardStats(
         leagueData,
@@ -261,13 +265,13 @@ export default function App() {
         teamNames
       );
     }
-    if (usesEspnSeasonStats(selectedEdition, live)) {
+    if (usesEspnSeasonStats(selectedEdition, hasLeagueData)) {
       return buildMidseasonCardStats(leagueData, espnTeams, week);
     }
     return null;
   }, [
     selectedEdition,
-    live,
+    hasLeagueData,
     leagueData,
     espnTeams,
     rosterEditionId,
@@ -295,7 +299,8 @@ export default function App() {
 
   useEffect(() => {
     liveRef.current = live;
-  }, [live]);
+    archivedRef.current = archived;
+  }, [live, archived]);
 
   useEffect(() => {
     viewModeRef.current = viewMode;
@@ -306,19 +311,28 @@ export default function App() {
   }, [activeEditionId]);
 
   const playoffYearAvailable =
-    (live && Number(selectedYear) === 2026) || hasHistoricalPlayoffs(selectedYear);
+    hasLeagueData || hasHistoricalPlayoffs(selectedYear);
   const currentNflWeek = Number(
     leagueData?.status?.currentMatchupPeriod || leagueData?.scoringPeriodId
   );
   const seasonPastWeek14 =
     hasHistoricalPlayoffs(selectedYear) ||
+    archived ||
     (Number.isFinite(currentNflWeek) && currentNflWeek > 14);
   const showPlayoffTracker =
     playoffYearAvailable && (isAdmin || seasonPastWeek14);
   const viewingPlayoffs =
     showPlayoffTracker && viewMode === VIEW_PLAYOFFS;
-  // ESPN only keeps trade history for the current season.
-  const showTrades = live && Number(selectedYear) === 2026;
+  // 2024 and 2025 predate trade archiving.
+  const showTrades = hasLeagueData;
+  const createOptions = live
+    ? CREATE_TYPE_OPTIONS
+    : archived &&
+        !editions.some((e) => e.type === EDITION_TYPES.retrospective)
+      ? CREATE_TYPE_OPTIONS.filter((o) => o.type === EDITION_TYPES.retrospective)
+      : [];
+  const canStartNextSeason =
+    isAdmin && archived && Number(selectedYear) === Number(currentYear);
   const viewingTrades = showTrades && viewMode === VIEW_TRADES;
   const viewingRankings = !viewingPlayoffs && !viewingTrades;
 
@@ -349,11 +363,14 @@ export default function App() {
     async function applyRankingsPayload(rankings) {
       const year = rankings.year;
       const isLive = Boolean(rankings.live);
+      const isArchived = Boolean(rankings.archived);
       const nextEditions = rankings.editions || [];
       const activeId = rankings.activeEditionId;
       setYearList(rankings.years || []);
       setSelectedYear(year);
       setLive(isLive);
+      setArchived(isArchived);
+      setCurrentYear(rankings.currentYear);
       setActiveEditionId(activeId);
       applyRemoteEditions(nextEditions, { year });
 
@@ -362,11 +379,11 @@ export default function App() {
         return activeId || nextEditions[nextEditions.length - 1]?.id || null;
       });
 
-      return { isLive, nextEditions, activeId };
+      return { isLive, isArchived, nextEditions, activeId };
     }
 
-    async function loadLeague(isLive, nextEditions, activeId) {
-      if (!isLive) {
+    async function loadLeague(isLive, isArchived, nextEditions, activeId) {
+      if (!isLive && !isArchived) {
         setLeagueData(null);
         setEspnTeams([]);
         setRosterEditionId(null);
@@ -374,7 +391,9 @@ export default function App() {
       }
 
       const edition =
-        nextEditions.find((e) => e.id === (selectedEditionRef.current || activeId)) ||
+        nextEditions.find(
+          (e) => e.id === (selectedEditionId || selectedEditionRef.current || activeId)
+        ) ||
         nextEditions.find((e) => e.id === activeId) ||
         editionsRef.current.find((e) => e.id === selectedEditionRef.current);
       const playoffScoringPeriod = PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
@@ -382,10 +401,11 @@ export default function App() {
         viewModeRef.current === VIEW_PLAYOFFS
           ? playoffScoringPeriod
           : scoringPeriodForEdition(edition);
-      const leagueUrl =
-        scoringPeriodId != null
-          ? `/api/league?scoringPeriodId=${scoringPeriodId}`
-          : '/api/league';
+      const query = new URLSearchParams();
+      const year = selectedYear ?? selectedYearRef.current;
+      if (year != null) query.set('year', year);
+      if (scoringPeriodId != null) query.set('scoringPeriodId', scoringPeriodId);
+      const leagueUrl = `/api/league?${query}`;
       const leagueRes = await fetch(leagueUrl);
       if (!leagueRes.ok) {
         let message = 'Failed to load league data';
@@ -417,6 +437,7 @@ export default function App() {
     async function load({ includeRankings = true } = {}) {
       try {
         let isLive = liveRef.current;
+        let isArchived = archivedRef.current;
         let nextEditions = editionsRef.current;
         let activeId = activeEditionIdRef.current;
 
@@ -446,11 +467,12 @@ export default function App() {
         }
         const applied = await applyRankingsPayload(rankings);
           isLive = applied.isLive;
+          isArchived = applied.isArchived;
           nextEditions = applied.nextEditions;
           activeId = applied.activeId;
         }
 
-        await loadLeague(isLive, nextEditions, activeId);
+        await loadLeague(isLive, isArchived, nextEditions, activeId);
         if (!cancelled) setError(null);
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -461,6 +483,8 @@ export default function App() {
 
     load({ includeRankings: true });
     const id = setInterval(() => {
+      // Archived seasons are frozen, so there is nothing to poll for.
+      if (archivedRef.current) return;
       // Keep ESPN scores fresh, but do not refetch rankings while editing —
       // a stale GET would restore deleted characters in the text fields.
       load({ includeRankings: !isAdmin });
@@ -515,6 +539,7 @@ export default function App() {
       }
       setActiveEditionId(data.activeEditionId);
       setLive(Boolean(data.live));
+      setArchived(Boolean(data.archived));
       setYearList(data.years || []);
       return data;
     } finally {
@@ -619,7 +644,7 @@ export default function App() {
     try {
       const scoringPeriodId = PLAYOFF_WEEKS[PLAYOFF_WEEKS.length - 1];
       const leagueRes = await fetch(
-        `/api/league?scoringPeriodId=${scoringPeriodId}`
+        `/api/league?year=${selectedYear}&scoringPeriodId=${scoringPeriodId}`
       );
       if (!leagueRes.ok) {
         let message = 'Failed to refresh playoff scores';
@@ -825,13 +850,13 @@ export default function App() {
         teamIds: active?.teamIds?.length
           ? active.teamIds
           : espnTeams.map((t) => t.id),
-        names: live ? snapshotTeamNames() : active?.names || {},
+        names: hasLeagueData ? snapshotTeamNames() : active?.names || {},
         owners: active?.owners || {},
         blurbs: {}
       };
       if (
         type === EDITION_TYPES.retrospective &&
-        live &&
+        hasLeagueData &&
         leagueData &&
         espnTeams.length
       ) {
@@ -930,6 +955,28 @@ export default function App() {
     }
   }
 
+  async function handleStartNextSeason() {
+    const nextYear = Number(currentYear) + 1;
+    if (!window.confirm(`Start the ${nextYear} season?`)) return;
+    setSaveError(null);
+    try {
+      const res = await fetch('/api/seasons', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        handleLock();
+        throw new Error('Admin session expired. Log in again.');
+      }
+      if (!res.ok) throw new Error(data.error || 'Failed to start the next season');
+      setYearList(data.years || []);
+      handleYearChange(data.currentYear);
+    } catch (err) {
+      setSaveError(err.message);
+    }
+  }
+
   function handleYearChange(year) {
     setLoading(true);
     setShowTypePicker(false);
@@ -938,6 +985,8 @@ export default function App() {
     setSelectedYear(year);
     selectedYearRef.current = year;
     setLive(false);
+    setArchived(false);
+    archivedRef.current = false;
     setEspnTeams([]);
     setLeagueData(null);
   }
@@ -1035,12 +1084,17 @@ export default function App() {
                   Editing {selectedEdition?.label || 'edition'}
                   {isUnpublished ? ' (unpublished)' : ''}
                 </p>
-                {live && (
+                {createOptions.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowTypePicker((v) => !v)}
                   >
                     New edition
+                  </button>
+                )}
+                {canStartNextSeason && (
+                  <button type="button" onClick={handleStartNextSeason}>
+                    Start {Number(currentYear) + 1} season
                   </button>
                 )}
                 {isUnpublished && (
@@ -1089,11 +1143,11 @@ export default function App() {
         )}
       </header>
 
-      {isAdmin && showTypePicker && (
+      {isAdmin && showTypePicker && createOptions.length > 0 && (
         <div className="edition-type-picker" role="dialog" aria-label="New edition type">
           <p className="edition-type-picker__label">Create next rankings as:</p>
           <div className="edition-type-picker__options">
-            {CREATE_TYPE_OPTIONS.map((option) => (
+            {createOptions.map((option) => (
               <button
                 key={option.type}
                 type="button"
@@ -1133,6 +1187,9 @@ export default function App() {
 
       {loading && <p>Loading…</p>}
       {error && <p>Error: {error}</p>}
+      {!loading && !error && viewingRankings && !visibleEditions.length && (
+        <p>No rankings have been posted for {selectedYear} yet.</p>
+      )}
       {!loading && !error && viewingPlayoffs && (
         <PlayoffTracker
           standings={playoffStandings}
@@ -1140,7 +1197,7 @@ export default function App() {
           error={playoffRefreshError}
           onRefresh={handleRefreshPlayoffs}
           lastUpdated={playoffUpdatedAt}
-          live={live && Number(selectedYear) === 2026}
+          live={live}
           year={selectedYear}
         />
       )}
@@ -1219,7 +1276,7 @@ export default function App() {
           previousTeamIds={previousTeamIds}
           editionType={selectedEdition.type || EDITION_TYPES.week}
           editionLabel={selectedEdition.label || ''}
-          live={live}
+          live={hasLeagueData}
         />
       )}
     </div>

@@ -14,19 +14,11 @@ const {
   migrateLegacyYear
 } = require("./editionUtils");
 
+const { readArchive, isServerlessRuntime } = require("./archiveStore");
+
 const RANKINGS_PATH = path.join(__dirname, "..", "data", "rankings.json");
 const BLOB_KEY = "rankings.json";
 const SEED_RANKINGS = require("../data/rankings.json");
-
-function isServerlessRuntime() {
-  return Boolean(
-    process.env.NETLIFY ||
-      process.env.NETLIFY_DEV ||
-      process.env.AWS_LAMBDA_FUNCTION_NAME ||
-      process.env.LAMBDA_TASK_ROOT ||
-      process.env.NETLIFY_BLOBS_CONTEXT
-  );
-}
 
 function normalizeYear(yearKey, value) {
   const yearNum = Number(yearKey);
@@ -225,7 +217,24 @@ async function getBlobStore() {
   return getStore("rankings");
 }
 
+/** Seasons with a saved archive are no longer live. */
+async function applyArchives(data) {
+  const years = { ...data.years };
+  await Promise.all(
+    Object.keys(years).map(async (key) => {
+      if (await readArchive(key)) {
+        years[key] = { ...years[key], live: false, archived: true };
+      }
+    })
+  );
+  return { ...data, years };
+}
+
 async function readRankings() {
+  return applyArchives(await readStoredRankings());
+}
+
+async function readStoredRankings({ strict = false } = {}) {
   if (isServerlessRuntime()) {
     try {
       const store = await getBlobStore();
@@ -234,6 +243,7 @@ async function readRankings() {
         return mergeMissingSeed(normalize(data));
       }
     } catch (error) {
+      if (strict) throw error;
       console.error("Blob read failed, using seed rankings:", error.message);
     }
 
@@ -251,6 +261,7 @@ function listYears(data) {
     .map((year) => ({
       year,
       live: Boolean(data.years[String(year)]?.live),
+      archived: Boolean(data.years[String(year)]?.archived),
       label: String(year)
     }));
 }
@@ -436,13 +447,32 @@ function buildNextRankings(current, payload = {}) {
 
 async function writeRankings(payload = {}) {
   const current = await readRankings();
-  const next = buildNextRankings(current, payload);
+  return persistRankings(buildNextRankings(current, payload));
+}
 
+async function startSeason(year) {
+  const current = await applyArchives(await readStoredRankings({ strict: true }));
+  const next = {
+    currentYear: year,
+    years: {
+      ...current.years,
+      [String(year)]: {
+        live: true,
+        activeEditionId: null,
+        editions: {},
+        deletedEditionIds: []
+      }
+    }
+  };
+  return persistRankings(next);
+}
+
+async function persistRankings(next) {
   if (isServerlessRuntime()) {
     try {
       const store = await getBlobStore();
       await store.setJSON(BLOB_KEY, next);
-      return next;
+      return applyArchives(next);
     } catch (error) {
       throw new Error(
         `Netlify Blobs write failed: ${error.message}. ` +
@@ -451,12 +481,14 @@ async function writeRankings(payload = {}) {
     }
   }
 
-  return writeRankingsToFile(next);
+  return applyArchives(writeRankingsToFile(next));
 }
 
 module.exports = {
   readRankings,
+  readStoredRankings,
   writeRankings,
+  startSeason,
   listYears,
   getYearBucket,
   normalize

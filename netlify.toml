@@ -10,6 +10,9 @@
 [functions.api]
   included_files = ["data/**", "server/**", "router.js"]
 
+[functions.archive-season]
+  included_files = ["data/**", "server/**"]
+
 [[redirects]]
   from = "/api/*"
   to = "/.netlify/functions/api/:splat"

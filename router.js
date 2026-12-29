@@ -6,6 +6,7 @@ const { trimLeagueData } = require("./server/trimLeagueData");
 const { getTrades } = require("./server/getTrades");
 const {
   readRankings,
+  startSeason,
   writeRankings,
   listYears,
   getYearBucket
@@ -14,26 +15,55 @@ const { login, isValidToken } = require("./server/adminAuth");
 const { envValue } = require("./server/env");
 const { sortedEditionEntries } = require("./server/editionUtils");
 
-const LIVE_SEASON = 2026;
+const { readArchive } = require("./server/archiveStore");
+const {
+  archivedLeagueData,
+  maybeArchive,
+  backupTrades
+} = require("./server/seasonArchive");
+
+/** Resolve which season a league request is for and whether it is archived. */
+async function resolveSeason(req) {
+  const requested = req.query.year ? Number(req.query.year) : null;
+  if (requested != null) {
+    const archive = await readArchive(requested);
+    if (archive) return { season: requested, archive };
+  }
+  const data = await readRankings();
+  const season = requested ?? Number(data.currentYear);
+  const bucket = getYearBucket(data, season);
+  if (bucket?.archived) return { season, archive: await readArchive(season) };
+  if (!bucket?.live || season !== Number(data.currentYear)) {
+    return { season, unavailable: true };
+  }
+  return { season };
+}
 
 router.get("/league", async (req, res) => {
   try {
+    const scoringPeriodId = req.query.scoringPeriodId
+      ? Number(req.query.scoringPeriodId)
+      : undefined;
+    const period = Number.isFinite(scoringPeriodId) ? scoringPeriodId : undefined;
+
+    const { season, archive, unavailable } = await resolveSeason(req);
+    if (archive) return res.json(archivedLeagueData(archive, period));
+    if (unavailable) {
+      return res.status(404).json({ error: `No league data for ${season}` });
+    }
+
     if (!envValue("LEAGUE_ID") || !envValue("ESPN_S2") || !envValue("ESPN_SWID")) {
       return res.status(500).json({
         error: "Missing LEAGUE_ID, ESPN_S2, or ESPN_SWID environment variables"
       });
     }
 
-    const scoringPeriodId = req.query.scoringPeriodId
-      ? Number(req.query.scoringPeriodId)
-      : undefined;
-
-    const period = Number.isFinite(scoringPeriodId) ? scoringPeriodId : undefined;
     const data = await getLeagueData(
-      LIVE_SEASON,
+      season,
       ["mTeam", "mRoster", "mMatchupScore", "mSettings"],
       period
     );
+    await maybeArchive(season, data);
     res.json(trimLeagueData(data, period));
   } catch (error) {
     const details = error.response?.data || error.message;
@@ -47,13 +77,20 @@ router.get("/league", async (req, res) => {
 
 router.get("/trades", async (req, res) => {
   try {
+    const { season, archive, unavailable } = await resolveSeason(req);
+    if (archive) return res.json({ season, trades: archive.trades || [] });
+    if (unavailable) {
+      return res.status(404).json({ error: `No trade data for ${season}` });
+    }
+
     if (!envValue("LEAGUE_ID") || !envValue("ESPN_S2") || !envValue("ESPN_SWID")) {
       return res.status(500).json({
         error: "Missing LEAGUE_ID, ESPN_S2, or ESPN_SWID environment variables"
       });
     }
-    const trades = await getTrades(LIVE_SEASON);
-    res.json({ season: LIVE_SEASON, trades });
+    const trades = await getTrades(season);
+    await backupTrades(season, trades);
+    res.json({ season, trades });
   } catch (error) {
     console.error(error.response?.data || error.message);
     res.status(500).json({ error: "Failed to retrieve ESPN trades" });
@@ -94,6 +131,7 @@ router.get("/rankings", async (req, res) => {
       currentYear: data.currentYear,
       year,
       live: bucket.live,
+      archived: Boolean(bucket.archived),
       activeEditionId: bucket.activeEditionId,
       editions,
       years: listYears(data)
@@ -206,6 +244,7 @@ router.put("/rankings", async (req, res) => {
       currentYear: next.currentYear,
       year: y,
       live: bucket.live,
+      archived: Boolean(bucket.archived),
       activeEditionId: bucket.activeEditionId,
       editions,
       years: listYears(next)
@@ -216,6 +255,38 @@ router.put("/rankings", async (req, res) => {
       error: "Failed to save rankings",
       details: error.message
     });
+  }
+});
+
+router.post("/seasons", async (req, res) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : null;
+  if (!isValidToken(token)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+
+  try {
+    const data = await readRankings();
+    const current = Number(data.currentYear);
+    if (!getYearBucket(data, current)?.archived) {
+      return res
+        .status(409)
+        .json({ error: `The ${current} season hasn't been archived yet` });
+    }
+    const year = current + 1;
+    try {
+      const league = await getLeagueData(year, ["mTeam"]);
+      if (!league?.teams?.length) throw new Error("No teams");
+    } catch (error) {
+      return res
+        .status(409)
+        .json({ error: `ESPN doesn't have the ${year} league available yet` });
+    }
+    const next = await startSeason(year);
+    res.json({ currentYear: next.currentYear, years: listYears(next) });
+  } catch (error) {
+    console.error("Failed to start season:", error);
+    res.status(500).json({ error: "Failed to start the next season" });
   }
 });
 
