@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useDraftField from './useDraftField';
 import matchTeamOwner from './matchTeamOwner';
+import TradesList from './TradesList';
 import orderTeams from './orderTeams';
 import buildTeamCardStats, {
   buildMidseasonCardStats
@@ -32,6 +33,7 @@ import './App.css';
 const ADMIN_TOKEN_KEY = 'adminToken';
 const VIEW_RANKINGS = 'rankings';
 const VIEW_PLAYOFFS = 'playoffs';
+const VIEW_TRADES = 'trades';
 
 function hasAdminGate() {
   return new URLSearchParams(window.location.search).has('admin');
@@ -315,12 +317,22 @@ export default function App() {
     playoffYearAvailable && (isAdmin || seasonPastWeek14);
   const viewingPlayoffs =
     showPlayoffTracker && viewMode === VIEW_PLAYOFFS;
+  // ESPN only keeps trade history for the current season.
+  const showTrades = live && Number(selectedYear) === 2026;
+  const viewingTrades = showTrades && viewMode === VIEW_TRADES;
+  const viewingRankings = !viewingPlayoffs && !viewingTrades;
 
   useEffect(() => {
     if (!showPlayoffTracker && viewMode === VIEW_PLAYOFFS) {
       setViewMode(VIEW_RANKINGS);
     }
   }, [showPlayoffTracker, viewMode]);
+
+  useEffect(() => {
+    if (!showTrades && viewMode === VIEW_TRADES) {
+      setViewMode(VIEW_RANKINGS);
+    }
+  }, [showTrades, viewMode]);
 
   const playoffStandings = useMemo(() => {
     if (!viewingPlayoffs) return null;
@@ -954,7 +966,7 @@ export default function App() {
               ))}
             </div>
           )}
-          {showPlayoffTracker && (
+          {(showPlayoffTracker || showTrades) && (
             <div
               className="hub-tabs"
               role="tablist"
@@ -963,10 +975,10 @@ export default function App() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={!viewingPlayoffs}
+                aria-selected={viewingRankings}
                 className={[
                   'hub-tabs__btn',
-                  !viewingPlayoffs ? 'is-active' : ''
+                  viewingRankings ? 'is-active' : ''
                 ]
                   .filter(Boolean)
                   .join(' ')}
@@ -977,20 +989,41 @@ export default function App() {
               >
                 Power Rankings
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewingPlayoffs}
-                className={[
-                  'hub-tabs__btn',
-                  viewingPlayoffs ? 'is-active' : ''
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={handleSelectPlayoffs}
-              >
-                Playoff Tracker
-              </button>
+              {showPlayoffTracker && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewingPlayoffs}
+                  className={[
+                    'hub-tabs__btn',
+                    viewingPlayoffs ? 'is-active' : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={handleSelectPlayoffs}
+                >
+                  Playoff Tracker
+                </button>
+              )}
+              {showTrades && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewingTrades}
+                  className={[
+                    'hub-tabs__btn',
+                    viewingTrades ? 'is-active' : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                  onClick={() => {
+                    setViewMode(VIEW_TRADES);
+                    setShowTypePicker(false);
+                  }}
+                >
+                  Trades
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -1073,7 +1106,7 @@ export default function App() {
         </div>
       )}
 
-      {!loading && !error && !viewingPlayoffs && (
+      {!loading && !error && viewingRankings && (
         <nav className="week-nav" aria-label="Power ranking editions">
           {visibleEditions.map((edition) => {
             const isDraft = isAdmin && edition.published === false;
@@ -1111,7 +1144,14 @@ export default function App() {
           year={selectedYear}
         />
       )}
-      {!loading && !error && !viewingPlayoffs && isAdmin && selectedEdition && (
+      {!loading && !error && viewingTrades && (
+        <TradesList
+          year={selectedYear}
+          teams={espnTeams}
+          teamNames={teamNames}
+        />
+      )}
+      {!loading && !error && viewingRankings && isAdmin && selectedEdition && (
         <>
           <label className="week-intro-edit">
             <span className="week-intro-edit__label">Title</span>
@@ -1134,7 +1174,7 @@ export default function App() {
           )}
         </>
       )}
-      {!loading && !error && !viewingPlayoffs && isAdmin && (
+      {!loading && !error && viewingRankings && isAdmin && (
         <label className="week-intro-edit">
           <span className="week-intro-edit__label">Edition intro</span>
           <textarea
@@ -1151,12 +1191,12 @@ export default function App() {
       )}
       {!loading &&
         !error &&
-        !viewingPlayoffs &&
+        viewingRankings &&
         !isAdmin &&
         selectedEdition?.intro && (
         <p className="week-intro">{selectedEdition.intro}</p>
       )}
-      {!loading && !error && !viewingPlayoffs && selectedEdition && (
+      {!loading && !error && viewingRankings && selectedEdition && (
         <PowerRankingsList
           key={`${selectedYear}:${selectedEdition.id}`}
           seasonKey={String(selectedYear || '')}

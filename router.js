@@ -3,6 +3,7 @@ const router = express.Router();
 
 const { getLeagueData } = require("./server/getLeagueData");
 const { trimLeagueData } = require("./server/trimLeagueData");
+const { getTrades } = require("./server/getTrades");
 const {
   readRankings,
   writeRankings,
@@ -41,6 +42,21 @@ router.get("/league", async (req, res) => {
       error: "Failed to retrieve ESPN league",
       details: typeof details === "string" ? details : JSON.stringify(details)
     });
+  }
+});
+
+router.get("/trades", async (req, res) => {
+  try {
+    if (!envValue("LEAGUE_ID") || !envValue("ESPN_S2") || !envValue("ESPN_SWID")) {
+      return res.status(500).json({
+        error: "Missing LEAGUE_ID, ESPN_S2, or ESPN_SWID environment variables"
+      });
+    }
+    const trades = await getTrades(LIVE_SEASON);
+    res.json({ season: LIVE_SEASON, trades });
+  } catch (error) {
+    console.error(error.response?.data || error.message);
+    res.status(500).json({ error: "Failed to retrieve ESPN trades" });
   }
 });
 

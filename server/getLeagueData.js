@@ -4,13 +4,19 @@ const { envValue } = require("./env");
 const ESPN_BASE =
   "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl";
 
-async function getLeagueData(season, view, scoringPeriodId, extraHeaders = {}) {
+async function getLeagueData(
+  season,
+  view,
+  scoringPeriodId,
+  extraHeaders = {},
+  path = ""
+) {
   const leagueId = envValue("LEAGUE_ID");
   const espnS2 = envValue("ESPN_S2");
   const swid = envValue("ESPN_SWID");
 
   const url =
-    `${ESPN_BASE}/seasons/${season}/segments/0/leagues/` + `${leagueId}`;
+    `${ESPN_BASE}/seasons/${season}/segments/0/leagues/` + `${leagueId}${path}`;
 
   const params = { view };
   if (scoringPeriodId != null) {
